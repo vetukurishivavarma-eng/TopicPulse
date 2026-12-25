@@ -697,11 +697,17 @@ export function actionFor(event: EventType, topicId: string, sign: number, affec
   }
 }
 
+const FOREIGN_CB = /\bfed\b|federal reserve|\bfomc\b|powell|\becb\b|european central bank|\bboj\b|bank of japan|\bboe\b|bank of england/;
+const DOMESTIC_CB = /\brbi\b|reserve bank of india|monetary policy committee/;
+
 export function analyzeNews(title: string, summary = ""): NewsIntelligence {
   const cleanTitle = title.replace(/\s+/g, " ").trim();
   const cleanSummary = summary.replace(/\s+/g, " ").trim();
   const det = detectNews(cleanTitle, cleanSummary);
-  const affectedMap = buildAffectedMap(det, `${cleanTitle} ${cleanSummary}`.toLowerCase());
+  const fullText = `${cleanTitle} ${cleanSummary}`.toLowerCase();
+  const isForeignRate = det.event.startsWith("rate_") && FOREIGN_CB.test(fullText) && !DOMESTIC_CB.test(fullText);
+  const affectedMap = buildAffectedMap(det, fullText);
+  if (isForeignRate) affectedMap.delete("rbi-policy");
   const affected = Array.from(affectedMap.values());
 
   const ordered: string[] = [];
@@ -713,7 +719,7 @@ export function analyzeNews(title: string, summary = ""): NewsIntelligence {
   const isRupee = det.event.startsWith("rupee_");
 
   if (isRate) {
-    ["rbi-policy", ...det.titleStocks, ...det.titleAssets, ...det.stocks, ...det.assets].forEach(push);
+    [isForeignRate ? "gold" : "rbi-policy", ...det.titleStocks, ...det.titleAssets, ...det.stocks, ...det.assets].forEach(push);
   } else if (isInflation) {
     ["inflation", ...det.titleStocks, ...det.titleAssets, ...det.stocks, ...det.assets].forEach(push);
   } else if (isRupee) {

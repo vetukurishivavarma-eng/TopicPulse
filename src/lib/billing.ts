@@ -117,7 +117,10 @@ function finalizePayment(paymentId: string, userId: string, providerPaymentId: s
 
     const now = Date.now();
     const currentRenews = userRow.planRenewsAt ? userRow.planRenewsAt.getTime() : 0;
-    const samePlanRenewal = userRow.plan === payment.plan && userRow.planStatus === "active" && currentRenews > now;
+    const samePlanRenewal =
+      userRow.plan === payment.plan &&
+      (userRow.planStatus === "active" || userRow.planStatus === "canceled") &&
+      currentRenews > now;
     const periodEnd = new Date((samePlanRenewal ? currentRenews : now) + BILLING_PERIOD_MS);
 
     db.update(users)

@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   notify_push INTEGER NOT NULL DEFAULT 1,
   notify_email INTEGER NOT NULL DEFAULT 0,
   notify_inapp INTEGER NOT NULL DEFAULT 1,
-  min_impact TEXT NOT NULL DEFAULT 'low',
+  min_impact TEXT NOT NULL DEFAULT 'medium',
   onboarded INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL

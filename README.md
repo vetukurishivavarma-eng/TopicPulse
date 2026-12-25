@@ -1,0 +1,190 @@
+# TopicPulse
+
+**News that moves your money — decoded before the market does.**
+
+TopicPulse is a subscription news-intelligence app for Indian markets. It continuously reads public news wires, classifies each story with a deterministic rules-based engine, and delivers short, actionable alerts about **gold, silver, crude oil, indices, the rupee, macro drivers and 13 Indian stocks** — matched to what you watch, what you hold and keywords you track.
+
+> TopicPulse is an information and educational tool. It is **not** SEBI-registered investment advice and cannot guarantee profits. Markets involve risk.
+
+---
+
+## Features
+
+- **Live market pulse** — quotes + sparklines for commodities, indices, USD/INR and stocks (Yahoo Finance public chart API, seeded fallback).
+- **Impact engine** — event detection (rate moves, inflation, rupee, earnings, upgrades/downgrades, geopolitics, regulation, commodity moves), direction, 0–100 impact score, confidence level, affected-asset map with reasons and a "what to consider" brief.
+- **Alerts feed** — ranked, filterable (unread / high impact / bullish / bearish / topic), mark read, paginated, polling every 30s.
+- **Watchlist** — follow topics from a curated 22-topic catalogue; adding a topic backfills the last 24h of relevant alerts.
+- **Holdings tracker (Pro/Elite)** — enter quantity + average price; live P&L view and the latest direct/indirect signal per stock with a link to the underlying brief.
+- **Keyword alerts (Pro/Elite)** — track themes like `fed`, `opec`, `q3 results`.
+- **Delivery channels** — in-app feed for everyone; browser push (web-push/VAPID) and email (Resend) for paid plans; Free is delayed 15 minutes.
+- **Plans & billing** — Starter (free), Pro ₹299/month, Elite ₹799/month. Razorpay checkout with signature verification + webhook reconciliation + idempotency; a built-in demo checkout for local evaluation.
+- **Privacy & security** — scrypt password hashes, hashed session tokens in HTTP-only cookies, CSRF origin checks, rate limiting, zod validation, nonce-based CSP in production, audit log with hashed IPs, JSON data export, account deletion (DPDP/GDPR-aligned).
+
+---
+
+## Tech stack
+
+| Layer | Choice |
+| --- | --- |
+| Framework | Next.js 15 (App Router, Route Handlers) + React 19 + TypeScript |
+| Styling | Tailwind CSS v4 |
+| Database | SQLite (`better-sqlite3`) + Drizzle ORM, WAL mode |
+| Cache / rate limit | In-memory, optional Redis (`ioredis`) via `REDIS_URL` |
+| Validation | zod |
+| News ingestion | RSS (Google News clusters + Economic Times, LiveMint, Business Standard) via `fast-xml-parser` |
+| Market data | Yahoo Finance public chart endpoint |
+| Push / email | `web-push` (VAPID) / Resend REST API (console fallback) |
+| Payments | Razorpay REST API + webhook, or demo mode |
+| Worker | `tsx` long-running process (`src/worker/index.ts`) + `/api/cron/tick` for serverless schedulers |
+| Tests | vitest (impact engine, plans, passwords, rate limiting) |
+
+No Docker/Postgres/Redis are required locally.
+
+---
+
+## Quick start
+
+Requirements: Node 20+ (built on Node 22), npm.
+
+```bash
+npm install
+copy .env.example .env.local     # Windows (cp on macOS/Linux)
+npm run dev:all                  # Next.js on :3000 + background worker (quotes + news)
+# or in two terminals:
+npm run dev
+npm run dev:worker
+```
+
+On first start the SQLite database (`data/topicpulse.db`) is created and, with `DEMO_MODE=true` (dev default), seeded with:
+
+- Demo account: **demo@topicpulse.app** / **DemoPass!2026** (Pro plan, 10 watched topics, 4 holdings, keywords `gold` and `fed`)
+- 8 realistic sample stories with alerts, plus 21 seed quotes (replaced by live quotes within seconds)
+- The demo account's VAPID keys are generated and stored in the DB if `VAPID_*` are left empty
+
+Open http://localhost:3000 → **Log in** → “Fill demo credentials”.
+
+Other scripts:
+
+```bash
+npm run tick          # run one ingest cycle now (quotes + feeds + alerts + dispatch)
+npm run seed          # print DB status + demo credentials
+npm run check         # typecheck + unit tests
+npm run build && npm run start   # production build + server
+```
+
+> On a production build running locally (`npm run start`), demo checkout requires `ALLOW_DEMO_PAYMENTS="true"` in `.env.local` (it is already set in the sample local env). Never enable it on a public deployment. In development it is always allowed.
+
+---
+
+## How it works
+
+```
+RSS feeds ──► feed parser ──► dedupe (title fingerprint) ──► impact engine ──► alerts
+Yahoo quotes ──► market_quotes (sparklines)                      │
+                                                                 ▼
+                                       fan-out to users: watchlist > holdings > keywords
+                                       + plan checks (paid-only push/email, minImpact, delay)
+                                                                 ▼
+                                       worker dispatcher ──► web-push / Resend email
+```
+
+- **`src/lib/impact.ts`** — pure engine. `detectNews` classifies the event and direction, `matchTopics` maps text to catalogue topics, `buildAffectedMap` propagates primary moves to related assets (e.g. crude ↓ → ONGC ↓, Asian Paints ↑, Maruti ↑; rupee ↓ → TCS/Infosys ↑, gold ↑), `draftAlerts` writes one alert per primary topic (max 2). Foreign central banks (Fed/ECB/BoJ/BoE) are separated from RBI policy.
+- **`src/lib/alerts/engine.ts`** — ingestion, alert persistence, fan-out, backfill (last 24h on watchlist/holdings add), push/email dispatch, cleanup.
+- **`src/lib/tick.ts`** — one orchestrated cycle with re-entrancy guard and cadence checks (`QUOTE_INTERVAL_SEC`, `FEED_INTERVAL_SEC`, stored in DB `kv`).
+- **Worker vs serverless** — `src/worker/index.ts` loops every 30s. On serverless (e.g. Vercel) run the read-only UI there and trigger `GET/POST /api/cron/tick` from a scheduler with `Authorization: Bearer <CRON_SECRET>` (or `x-cron-secret`); use Redis (`REDIS_URL`) for shared rate limits/cache across instances. SQLite needs a persistent filesystem, so on serverless use a host with a volume or swap the database layer.
+
+### Project structure
+
+```
+src/
+  app/
+    page.tsx, pricing, login, signup, onboarding, privacy, terms
+    (app)/dashboard, watchlist, holdings, settings, alerts/[id]
+    api/… (auth, account, watchlist, holdings, keywords, alerts, market, topics,
+           push, billing, webhooks/razorpay, cron/tick, health)
+  components/        UI components (server + client)
+  middleware.ts      production-only nonce CSP
+  lib/
+    catalog.ts       22 topics + PLANS (client-safe)
+    impact.ts        detection / scoring / action briefs
+    billing.ts       checkout, verify, cancel, webhook
+    db/              schema, DDL, bootstrap, demo seed
+    alerts/          engine + queries
+    market/, news/, notify/, auth/
+  worker/index.ts    background loop
+scripts/             tick.ts, seed.ts, inspect.ts, reset-demo.ts
+tests/               impact, plans, password, rate-limit
+public/              sw.js, manifest.webmanifest, icon.svg
+```
+
+---
+
+## Plans & billing
+
+| | Starter (₹0) | Pro (₹299/mo) | Elite (₹799/mo) |
+| --- | --- | --- | --- |
+| Watchlist topics | 3 | 30 | 200 |
+| Alert delay | 15 minutes | Real-time | Real-time |
+| In-app alerts | ✓ | ✓ | ✓ |
+| Push + email | — | ✓ | ✓ |
+| Holdings | — | 10 | 100 |
+| Keyword alerts | — | 2 | 10 |
+
+Limits are enforced in the API routes and in fan-out/dispatch.
+
+**Razorpay (production):**
+1. Set `PAYMENTS_MODE="razorpay"` with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`.
+2. In the Razorpay dashboard configure webhook `https://<your-domain>/api/webhooks/razorpay` with events `payment.captured` and `payment.failed`.
+3. Flow: `POST /api/billing/checkout` creates an order and payment row → Razorpay Checkout → `POST /api/billing/verify` verifies the HMAC signature and fetches the payment to confirm amount/order/status before activating. Webhooks reconcile server-side and are idempotent (`billing_events`). Each payment adds 30 days; renewing the same plan before expiry extends from the current end date.
+
+**Demo mode** (`PAYMENTS_MODE="demo"` or missing keys): checkout returns `demo_*` order ids; the UI shows a simulated confirmation. Blocked in production unless `ALLOW_DEMO_PAYMENTS=true`.
+
+---
+
+## Security & privacy
+
+- Passwords: scrypt (N=16384, r=8, p=1) with per-user salt, constant-time verification, timing-equalised login failures.
+- Sessions: random 256-bit token; only SHA-256 hash stored; `tp_session` cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is https in production; 30-day expiry; logout and password change invalidate sessions.
+- CSRF: mutating API requests require `x-requested-with: topicpulse` plus same Origin/Host; cookies are same-site.
+- Rate limits: login, signup, password change, account deletion, billing, push, keyword mutation, cron; in-memory or Redis.
+- Validation: zod schemas on every API input; parameterised SQL / Drizzle.
+- Headers: `X-Frame-Options: DENY`, `nosniff`, referrer policy, permissions policy, HSTS in production; nonce-based Content Security Policy in production (via `src/middleware.ts`), dev stays permissive for HMR.
+- Audit: auth, billing, account and admin-relevant events logged with hashed IPs (no raw IPs, no secrets).
+- Data rights: Settings → export JSON; delete account (cascades; payment rows anonymised). Policy at `/privacy`, terms at `/terms`.
+
+Secrets belong only in `.env.local` (gitignored) or your host's environment. Rotate keys if leaked.
+
+---
+
+## Production checklist
+
+- [ ] `APP_URL="https://your-domain"` (https enables Secure cookies + HSTS)
+- [ ] `DEMO_MODE="false"` and remove the demo account/data before launch
+- [ ] `CRON_SECRET` set to a long random value; schedule worker or cron tick
+- [ ] Decide worker topology: long-running worker (needs persistent disk for SQLite) or `/api/cron/tick` + external SQLite volume; add `REDIS_URL` for multi-instance cache/rate limits
+- [ ] Razorpay live keys + webhook secret; `PAYMENTS_MODE="razorpay"`; test `payment.captured` and `payment.failed`
+- [ ] `VAPID_*` keys generated once (`npx web-push generate-vapid-keys`) and kept stable
+- [ ] `RESEND_API_KEY` + verified sender domain
+- [ ] Back up the SQLite file (`data/`) regularly (or migrate to a managed DB for scale)
+- [ ] `TRUST_PROXY="true"` only behind a trusted proxy
+- [ ] Health check `/api/health`
+
+---
+
+## What "₹1 lakh profit" would actually require (honest note)
+
+This repository ships the **product** that can earn subscription revenue: real-time alerts gated behind Pro/Elite plans, a working checkout, and plan enforcement. Whether it produces ₹1 lakh in profit depends on distribution, retention and conversion — not on code. Back-of-envelope: ₹1 lakh/month gross needs roughly **335 Pro subscribers** (₹299) or ~125 Elite (₹799), before payment fees, taxes and infra. TopicPulse cannot promise trading profits for you or for customers, and nothing in the alerts should be presented as guaranteed returns.
+
+---
+
+## Testing
+
+```bash
+npm run check     # tsc + vitest (impact engine, plans, password hashing, rate limiting)
+```
+
+A 56-check end-to-end smoke test was run against the production build covering auth, feed, plan limits, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
+
+## Disclaimer
+
+TopicPulse provides automated, rules-based news analysis for educational purposes. It is not investment advice, research, or a solicitation. Data from public feeds and Yahoo Finance may be delayed or inaccurate. Always do your own research.

@@ -149,7 +149,7 @@ export function processNewsItem(item: IncomingNews, opts: { createdAt?: number }
 
   const intel: NewsIntelligence = analyzeNews(title, summary);
   const drafts = draftAlerts(intel, title, summary);
-  if (drafts.length === 0) return SKIP;
+  if (drafts.length === 0 || intel.score < 34) return SKIP;
 
   const now = Date.now();
   const createdAt = Math.min(opts.createdAt ?? now, now);

@@ -1,0 +1,13 @@
+{
+  "name": "TopicPulse — News that moves your money",
+  "short_name": "TopicPulse",
+  "description": "Real-time, actionable market alerts from breaking news.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#070b14",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

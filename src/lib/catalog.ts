@@ -250,7 +250,7 @@ export const catalog: TopicDef[] = [
     id: "kalyan",
     name: "Kalyan Jewellers",
     kind: "stock",
-    symbol: "KALYAN.NS",
+    symbol: "KALYANKJIL.NS",
     unit: "₹",
     currency: "INR",
     sector: "Jewellery & retail",

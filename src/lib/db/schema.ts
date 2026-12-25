@@ -14,7 +14,7 @@ export const users = sqliteTable("users", {
   notifyPush: integer("notify_push", { mode: "boolean" }).notNull().default(true),
   notifyEmail: integer("notify_email", { mode: "boolean" }).notNull().default(false),
   notifyInapp: integer("notify_inapp", { mode: "boolean" }).notNull().default(true),
-  minImpact: text("min_impact").notNull().default("low").$type<ImpactLevel>(),
+  minImpact: text("min_impact").notNull().default("medium").$type<ImpactLevel>(),
   onboarded: integer("onboarded", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),

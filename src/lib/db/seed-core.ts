@@ -150,7 +150,7 @@ export function seedIfEmpty(sqlite: Database.Database): boolean {
       .prepare(
         `INSERT INTO users (id, email, password_hash, name, timezone, plan, plan_status, plan_renews_at,
           notify_push, notify_email, notify_inapp, min_impact, onboarded, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'Asia/Kolkata', 'pro', 'active', ?, 1, 1, 1, 'low', 1, ?, ?)`,
+         VALUES (?, ?, ?, ?, 'Asia/Kolkata', 'pro', 'active', ?, 1, 1, 1, 'medium', 1, ?, ?)`,
       )
       .run(userId, DEMO_EMAIL, hashPassword(DEMO_PASSWORD), "Aarav Sharma", now + 21 * 24 * 3600 * 1000, now, now);
 
@@ -164,10 +164,10 @@ export function seedIfEmpty(sqlite: Database.Database): boolean {
       "INSERT INTO holdings (id, user_id, topic_id, quantity, avg_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     );
     const holdings: Array<[string, number, number]> = [
-      ["titan", 25, 3320],
-      ["hdfcbank", 15, 1880],
-      ["tcs", 12, 3920],
-      ["ongc", 120, 255],
+      ["titan", 25, 4520],
+      ["hdfcbank", 15, 890],
+      ["tcs", 12, 2605],
+      ["ongc", 120, 204],
     ];
     for (const [topicId, quantity, avgPrice] of holdings) {
       insertHolding.run(randomId(), userId, topicId, quantity, avgPrice, now, now);

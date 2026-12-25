@@ -10,6 +10,8 @@ import type { PublicUser } from "../types";
 export const SESSION_COOKIE = "tp_session";
 export type UserRow = typeof users.$inferSelect;
 
+const SECURE_COOKIES = env.isProd && env.appUrl.startsWith("https://");
+
 export function mapUser(row: UserRow, now = Date.now()): PublicUser {
   const planRenewsAt = row.planRenewsAt ? row.planRenewsAt.getTime() : null;
   return {
@@ -49,7 +51,7 @@ export async function createSession(userId: string, meta: { ipHash?: string; use
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: env.isProd,
+    secure: SECURE_COOKIES,
     path: "/",
     expires: expiresAt,
   });
@@ -68,7 +70,7 @@ export async function destroySession(): Promise<void> {
   store.set(SESSION_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: env.isProd,
+    secure: SECURE_COOKIES,
     path: "/",
     maxAge: 0,
   });

@@ -42,6 +42,7 @@ export async function fetchYahooQuote(topic: TopicDef): Promise<QuoteUpdate | nu
             regularMarketPrice?: number;
             chartPreviousClose?: number;
             previousClose?: number;
+            regularMarketChangePercent?: number;
           };
           indicators?: { quote?: Array<{ close?: Array<number | null> }> };
         }>;
@@ -57,12 +58,23 @@ export async function fetchYahooQuote(topic: TopicDef): Promise<QuoteUpdate | nu
       ? meta.regularMarketPrice
       : closes[closes.length - 1];
     if (!price || !Number.isFinite(price)) return null;
-    const prevClose =
-      typeof meta.chartPreviousClose === "number" && meta.chartPreviousClose > 0
-        ? meta.chartPreviousClose
-        : typeof meta.previousClose === "number" && meta.previousClose > 0
-          ? meta.previousClose
-          : price;
+    const marketChange = meta.regularMarketChangePercent;
+    let changePct: number;
+    let prevClose: number;
+    if (typeof marketChange === "number" && Number.isFinite(marketChange)) {
+      changePct = round2(marketChange);
+      prevClose = changePct > -100 ? price / (1 + changePct / 100) : price;
+    } else {
+      const reference =
+        typeof meta.chartPreviousClose === "number" && meta.chartPreviousClose > 0
+          ? meta.chartPreviousClose
+          : typeof meta.previousClose === "number" && meta.previousClose > 0
+            ? meta.previousClose
+            : price;
+      prevClose = reference;
+      changePct = reference > 0 ? round2(((price - reference) / reference) * 100) : 0;
+    }
+    if (!Number.isFinite(prevClose) || prevClose <= 0) prevClose = price;
     const sparkline = closes.length > 0 ? closes.slice(-24).map(round2) : [round2(price)];
     return {
       symbol: topic.symbol,
@@ -70,7 +82,7 @@ export async function fetchYahooQuote(topic: TopicDef): Promise<QuoteUpdate | nu
       name: topic.name,
       price: round2(price),
       prevClose: round2(prevClose),
-      changePct: prevClose > 0 ? round2(((price - prevClose) / prevClose) * 100) : 0,
+      changePct,
       currency: topic.currency ?? "INR",
       unit: topic.unit ?? null,
       sparkline,

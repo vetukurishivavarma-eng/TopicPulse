@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+
+  --color-ink-50: #eef2f9;
+  --color-ink-100: #d9e1ef;
+  --color-ink-200: #b6c2d9;
+  --color-ink-300: #8b9bb8;
+  --color-ink-400: #64748f;
+  --color-ink-500: #475569;
+  --color-ink-600: #334155;
+  --color-ink-700: #1f2a3d;
+  --color-ink-800: #131c2e;
+  --color-ink-900: #0c1322;
+  --color-ink-950: #070b14;
+
+  --color-gold-200: #fbe8b8;
+  --color-gold-300: #f5d07a;
+  --color-gold-400: #e6b450;
+  --color-gold-500: #c9962f;
+
+  --color-up: #34d399;
+  --color-down: #fb7185;
+  --color-info: #60a5fa;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-ink-950 text-ink-100 antialiased;
+    background-image:
+      radial-gradient(1100px 520px at 12% -10%, rgba(230, 180, 80, 0.1), transparent 60%),
+      radial-gradient(900px 480px at 100% 0%, rgba(96, 165, 250, 0.08), transparent 55%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: rgba(230, 180, 80, 0.32);
+  }
+  a {
+    @apply outline-none;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-gold-400;
+  }
+  details > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-white/10 bg-ink-900/70 backdrop-blur-sm;
+  }
+  .card-hover {
+    @apply transition-colors hover:border-white/20 hover:bg-ink-900;
+  }
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gold-400 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:bg-gold-300 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-ink-100 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-danger {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-down/30 bg-down/10 px-4 py-2.5 text-sm font-semibold text-down transition hover:bg-down/20 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-ink-950/70 px-3.5 py-2.5 text-sm text-ink-50 outline-none transition placeholder:text-ink-400 focus:border-gold-400/60 focus:ring-2 focus:ring-gold-400/20;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium tracking-wider text-ink-300 uppercase;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap;
+  }
+  .skeleton {
+    @apply animate-pulse rounded-xl bg-white/5;
+  }
+  .section-title {
+    @apply text-xs font-semibold tracking-[0.18em] text-gold-400 uppercase;
+  }
+  .prose-legal h2 {
+    @apply mt-8 mb-2 text-lg font-semibold text-ink-50;
+  }
+  .prose-legal p,
+  .prose-legal li {
+    @apply text-sm leading-relaxed text-ink-300;
+  }
+  .prose-legal ul {
+    @apply mt-2 list-disc space-y-1 pl-5;
+  }
+}
+
+@keyframes ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.ticker-track {
+  animation: ticker 55s linear infinite;
+}
+.ticker-track:hover {
+  animation-play-state: paused;
+}
