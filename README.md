@@ -17,6 +17,8 @@ TopicPulse is a subscription news-intelligence app for Indian markets. It contin
 - **Holdings tracker (Pro/Elite)** — enter quantity + average price; live P&L view and the latest direct/indirect signal per stock with a link to the underlying brief.
 - **Keyword alerts (Pro/Elite)** — track themes like `fed`, `opec`, `q3 results`.
 - **Delivery channels** — in-app feed for everyone; browser push (web-push/VAPID) and email (Resend) for paid plans; Free is delayed 15 minutes.
+- **Lifecycle emails** — branded HTML alert emails with one-click unsubscribe (`List-Unsubscribe` + signed token, no login needed), welcome email on signup, payment receipts, and automatic renewal reminders 3 days before a paid period ends (deduplicated per period; no auto-charge).
+- **Automatic housekeeping** — the tick prunes expired sessions/password resets, expires lapsed paid plans, and applies retention (news/alerts 60 days, audit logs 180 days, stale reminders 1 year).
 - **Plans & billing** — Starter (free), Pro ₹299/month, Elite ₹799/month. Razorpay checkout with signature verification + webhook reconciliation + idempotency; a built-in demo checkout for local evaluation.
 - **Accounts & recovery** — email/password signup, sign-in, password change, and a self-serve **forgot password** flow (single-use hashed token, 30-minute expiry, emails a branded link; all sessions are revoked on reset).
 - **Installable PWA** — manifest, icons, service worker with offline fallback page and web push handlers; works as an app on desktop and mobile.
@@ -106,7 +108,7 @@ src/
     (app)/dashboard, watchlist, holdings, settings, alerts/[id]
     api/… (auth [signup, login, logout, me, forgot, reset], account, watchlist,
            holdings, keywords, alerts, market, topics, push, billing,
-           webhooks/razorpay, cron/tick, health)
+           email/unsubscribe, webhooks/razorpay, cron/tick, health)
   components/        UI components (server + client)
   middleware.ts      production-only nonce CSP
   lib/
@@ -114,14 +116,29 @@ src/
     impact.ts        detection / scoring / action briefs
     billing.ts       checkout, verify, cancel, webhook
     db/              schema, DDL, bootstrap, demo seed
-    alerts/          engine + queries
-    market/, news/, notify/ (email + HTML templates + push), auth/ (session, password, reset)
+    alerts/          engine + queries + cleanup
+    market/, news/
+    notify/          email (Resend), templates, lifecycle (welcome/receipt/reminders), unsubscribe, push
+    auth/            session, password, reset
   worker/index.ts    background loop
 scripts/             tick.ts, seed.ts, inspect.ts, reset-demo.ts
-tests/               impact, plans, password, rate-limit, auth-reset, billing
+tests/               impact, plans, password, rate-limit, auth-reset, billing, lifecycle
 public/              sw.js, offline.html, manifest.webmanifest, icon.svg
+.github/workflows/   ci.yml (typecheck + tests + build on Node 22)
 Dockerfile, docker-compose.yml
 ```
+
+### Email lifecycle
+
+| Email | Trigger | Notes |
+| --- | --- | --- |
+| Password reset | `POST /api/auth/forgot` | Single-use token, 30-min TTL, branded HTML; in dev without Resend the link is returned as `devResetUrl` |
+| Welcome | Signup | Links to onboarding + dashboard |
+| Alert | Worker dispatch for Pro/Elite with `notifyEmail` | Branded HTML with direction/impact, "what to consider", `List-Unsubscribe` + `List-Unsubscribe-Post` (RFC 8058 one-click) |
+| Payment receipt | After successful verify or `payment.captured` webhook | Plan, amount, period end, order & payment IDs |
+| Renewal reminder | Tick, when an active paid plan expires within 3 days | Deduplicated per user/plan/period in `email_reminders`; links straight to checkout |
+
+One-click unsubscribe uses an HMAC token derived from `CRON_SECRET` (no session required): `GET` shows a confirmation page (so mail scanners can't accidentally unsubscribe anyone) and `POST` — including mail clients' one-click `POST` — turns `notifyEmail` off. Rotating `CRON_SECRET` invalidates old unsubscribe links.
 
 ---
 
@@ -208,9 +225,11 @@ This repository ships the **product** that can earn subscription revenue: real-t
 npm run check     # tsc + vitest
 ```
 
-38 unit/integration tests across 6 files: impact engine, plans, password hashing, rate limiting, password-reset flow (against an in-memory SQLite DB) and billing lifecycle (demo checkout, idempotent verify, same-plan renewal extension, cancellation + renewal, plan switch, webhook signature/dedupe/amount checks/failure marking — also on in-memory SQLite).
+45 unit/integration tests across 7 files: impact engine, plans, password hashing, rate limiting, password-reset flow, billing lifecycle (demo checkout, idempotent verify, same-plan renewal extension, cancellation + renewal, plan switch, webhook signature/dedupe/amount checks/failure marking — on in-memory SQLite) and lifecycle (email templates, unsubscribe tokens, renewal-reminder dedupe, welcome/receipt emails, cleanup/retention).
 
-A 60-check end-to-end smoke test is run against the production build covering auth, feed, plan limits, forgot/reset password, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
+A 63-check end-to-end smoke test is run against the production build covering auth, feed, plan limits, forgot/reset password, one-click email unsubscribe, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
+
+CI runs `npm run check` and `npm run build` on Node 22 for every push/PR to `main` via `.github/workflows/ci.yml`.
 
 ## Disclaimer
 

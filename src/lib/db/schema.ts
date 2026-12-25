@@ -192,6 +192,20 @@ export const kv = sqliteTable("kv", {
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+export const emailReminders = sqliteTable(
+  "email_reminders",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    periodEnd: integer("period_end").notNull(),
+    sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [uniqueIndex("email_reminders_user_kind_period_unique").on(table.userId, table.kind, table.periodEnd)],
+);
+
 export const passwordResets = sqliteTable("password_resets", {
   id: text("id").primaryKey(),
   userId: text("user_id")

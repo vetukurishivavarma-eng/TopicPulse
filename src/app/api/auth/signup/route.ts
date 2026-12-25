@@ -6,6 +6,7 @@ import { createSession, getUserRowById, mapUser } from "@/lib/auth/session";
 import { hashPassword } from "@/lib/auth/password";
 import { audit } from "@/lib/audit";
 import { hashIp, randomId } from "@/lib/crypto";
+import { sendWelcomeEmail } from "@/lib/notify/lifecycle";
 import { ApiError, enforceRateLimit, getClientIp, handleRouteError, jsonOk, parseJson } from "@/lib/http";
 import { signupSchema } from "@/lib/validation";
 
@@ -48,6 +49,7 @@ export async function POST(req: NextRequest) {
     const ip = getClientIp(req);
     await createSession(id, { ipHash: hashIp(ip), userAgent: req.headers.get("user-agent") ?? undefined });
     audit({ userId: id, action: "auth.signup", ip });
+    await sendWelcomeEmail({ id, email: data.email, name: data.name });
 
     const row = getUserRowById(id);
     if (!row) throw new ApiError(500, "INTERNAL", "Could not create your account.");

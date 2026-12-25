@@ -8,6 +8,8 @@ import { effectivePlan } from "../plans";
 import type { AffectedAsset, Direction, EventType, ImpactLevel } from "../types";
 import { sendPushToUser } from "../notify/push";
 import { sendEmail } from "../notify/email";
+import { alertEmail } from "../notify/templates";
+import { unsubscribeUrl } from "../notify/unsubscribe";
 import { env } from "../env";
 
 const IMPACT_RANK: Record<ImpactLevel, number> = { low: 1, medium: 2, high: 3 };
@@ -343,20 +345,22 @@ export async function dispatchPendingNotifications(
     if (!deliveredEmail) {
       deliveredEmail = true;
       if (paid && row.user.notifyEmail) {
-        const subject = `[${alert.impactLevel.toUpperCase()}] ${topic}: ${alert.title}`.slice(0, 160);
-        const text = [
-          alert.title,
-          "",
-          alert.body,
-          "",
-          `What to consider: ${alert.action}`,
-          "",
-          `Open in TopicPulse: ${env.appUrl}/alerts/${alert.id}`,
-          `Manage alerts: ${env.appUrl}/settings`,
-          "",
-          "This is informational market intelligence, not investment advice.",
-        ].join("\n");
-        const ok = await sendEmail(row.user.email, subject, text);
+        const unsub = unsubscribeUrl(row.user.id);
+        const mail = alertEmail({
+          name: row.user.name,
+          topic,
+          direction: alert.direction,
+          level: alert.impactLevel,
+          title: alert.title,
+          body: alert.body,
+          action: alert.action,
+          url: `${env.appUrl}/alerts/${alert.id}`,
+          unsubscribeUrl: unsub,
+        });
+        const ok = await sendEmail(row.user.email, mail.subject, mail.text, mail.html, {
+          "List-Unsubscribe": `<${unsub}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        });
         if (ok) email += 1;
       }
     }
@@ -372,13 +376,40 @@ export async function dispatchPendingNotifications(
   return { push, email, marked };
 }
 
-export function runCleanup(now = Date.now()): { sessions: number; plansExpired: number } {
+export interface CleanupResult {
+  sessions: number;
+  plansExpired: number;
+  passwordResets: number;
+  newsItems: number;
+  auditLogs: number;
+  emailReminders: number;
+}
+
+const NEWS_RETENTION_MS = 60 * 24 * 3600 * 1000;
+const AUDIT_RETENTION_MS = 180 * 24 * 3600 * 1000;
+const REMINDER_RETENTION_MS = 365 * 24 * 3600 * 1000;
+
+export function runCleanup(now = Date.now()): CleanupResult {
   const sqlite = getSqlite();
-  const sessions = sqlite.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now).changes;
-  const plansExpired = sqlite
-    .prepare(
-      "UPDATE users SET plan = 'free', plan_status = 'active', plan_renews_at = NULL, updated_at = ? WHERE plan != 'free' AND plan_renews_at IS NOT NULL AND plan_renews_at <= ?",
-    )
-    .run(now, now).changes;
-  return { sessions, plansExpired };
+  const result: CleanupResult = {
+    sessions: 0,
+    plansExpired: 0,
+    passwordResets: 0,
+    newsItems: 0,
+    auditLogs: 0,
+    emailReminders: 0,
+  };
+  sqlite.transaction(() => {
+    result.sessions = sqlite.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now).changes;
+    result.plansExpired = sqlite
+      .prepare(
+        "UPDATE users SET plan = 'free', plan_status = 'active', plan_renews_at = NULL, updated_at = ? WHERE plan != 'free' AND plan_renews_at IS NOT NULL AND plan_renews_at <= ?",
+      )
+      .run(now, now).changes;
+    result.passwordResets = sqlite.prepare("DELETE FROM password_resets WHERE expires_at <= ? OR used_at IS NOT NULL").run(now).changes;
+    result.newsItems = sqlite.prepare("DELETE FROM news_items WHERE created_at < ?").run(now - NEWS_RETENTION_MS).changes;
+    result.auditLogs = sqlite.prepare("DELETE FROM audit_logs WHERE created_at < ?").run(now - AUDIT_RETENTION_MS).changes;
+    result.emailReminders = sqlite.prepare("DELETE FROM email_reminders WHERE period_end < ?").run(now - REMINDER_RETENTION_MS).changes;
+  })();
+  return result;
 }

@@ -11,9 +11,12 @@ Last updated: 2026-12-25
 - UI: landing, pricing, login, signup, forgot-password, reset-password, onboarding, dashboard (feed, filters, polling, market pulse, holdings snapshot), alert brief page, watchlist, holdings, settings (profile, notifications, push registration/test, keywords, billing, password, export, delete), privacy, terms, 404/error, offline page, favicon/manifest/service worker.
 - PWA: manifest + icons + service worker (push, notification clicks, offline navigation fallback) registered app-wide.
 - SEO: metadata/OpenGraph/Twitter, `robots.ts` (private areas disallowed), `sitemap.ts`.
+- Email lifecycle (phase 2): branded alert emails with `List-Unsubscribe` + RFC 8058 one-click unsubscribe (HMAC token, GET confirm page + POST), welcome email on signup, payment receipts on verify/webhook, renewal reminders 3 days before expiry (deduped in `email_reminders`), shared HTML template shell.
+- Housekeeping: tick now prunes expired password resets, applies retention (news/alerts 60d, audit 180d, stale reminders 365d) alongside session/plan cleanup; tick summary includes `reminders` and extended `maintenance`.
+- CI: GitHub Actions workflow `.github/workflows/ci.yml` (typecheck + tests + build on Node 22). Remote `origin` → github.com/vetukurishivavarma-eng/TopicPulse (branch `main`).
 - Deployment: `Dockerfile` + `docker-compose.yml` (web + worker sharing a SQLite volume, optional Redis profile), `.dockerignore`, README deployment guide. Docker not available in this workspace, so compose build is unverified locally.
-- Tests: `npm run check` — 38 tests across 6 files pass (impact, plans, password, rate-limit, auth-reset flow, billing lifecycle + webhooks on in-memory SQLite). Production build passes.
-- Smoke test: 60 checks against `npm run start` (auth, CSP, feed, plan limits, forgot/reset password, demo checkout → Pro, cancel/renew extension, VAPID key, export, account delete, cron 401/200).
+- Tests: `npm run check` — 45 tests across 7 files pass (impact, plans, password, rate-limit, auth-reset, billing lifecycle + webhooks, lifecycle/templates/unsubscribe/reminders/cleanup on in-memory SQLite). Production build passes.
+- Smoke test: 63 checks against `npm run start` (auth, CSP, feed, plan limits, forgot/reset password, one-click unsubscribe, demo checkout → Pro, cancel/renew extension, VAPID key, export, account delete, cron 401/200).
 - Docs: `README.md`, `.env.example`, `PROGRESS.md`.
 
 ## Notes / possible next steps

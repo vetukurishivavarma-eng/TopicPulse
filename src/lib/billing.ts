@@ -7,6 +7,7 @@ import { hmacSha256Hex, randomId, safeEqual, sha256Hex } from "./crypto";
 import { ApiError } from "./errors";
 import { mapUser, type UserRow } from "./auth/session";
 import { audit } from "./audit";
+import { sendReceiptEmail } from "./notify/lifecycle";
 import { effectivePlan } from "./plans";
 import type { PlanId, PublicUser } from "./types";
 
@@ -208,6 +209,14 @@ export async function verifyAndActivate(
     action: "billing.activated",
     meta: { plan: payment.plan, provider: payment.provider, paymentId: providerPaymentId },
   });
+  await sendReceiptEmail({
+    userId,
+    plan: payment.plan as "pro" | "elite",
+    amountPaise: payment.amountPaise,
+    periodEnd: updated.planRenewsAt ?? Date.now(),
+    orderId: payment.providerOrderId,
+    paymentId: providerPaymentId ?? "",
+  });
   return updated;
 }
 
@@ -284,11 +293,20 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string |
         const amountOk = typeof entity.amount === "number" ? entity.amount === payment.amountPaise : false;
         if (amountOk) {
           try {
-            finalizePayment(payment.id, payment.userId, entity.id ?? `webhook_${eventId.slice(0, 12)}`);
+            const receiptPaymentId = entity.id ?? `webhook_${eventId.slice(0, 12)}`;
+            const activated = finalizePayment(payment.id, payment.userId, receiptPaymentId);
             audit({
               userId: payment.userId,
               action: "billing.activated",
               meta: { plan: payment.plan, via: "webhook", paymentId: entity.id },
+            });
+            await sendReceiptEmail({
+              userId: payment.userId,
+              plan: payment.plan as "pro" | "elite",
+              amountPaise: payment.amountPaise,
+              periodEnd: activated.planRenewsAt ?? Date.now(),
+              orderId: payment.providerOrderId,
+              paymentId: receiptPaymentId,
             });
             return { received: true, handled: "activated" };
           } catch (error) {

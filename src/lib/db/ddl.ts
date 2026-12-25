@@ -159,6 +159,15 @@ CREATE TABLE IF NOT EXISTS kv (
   updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS email_reminders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  period_end INTEGER NOT NULL,
+  sent_at INTEGER NOT NULL,
+  UNIQUE (user_id, kind, period_end)
+);
+
 CREATE TABLE IF NOT EXISTS password_resets (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -198,4 +207,5 @@ CREATE INDEX IF NOT EXISTS idx_keywords_user ON user_keywords(user_id);
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_user_created ON audit_logs(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+CREATE INDEX IF NOT EXISTS idx_email_reminders_user ON email_reminders(user_id);
 `;
