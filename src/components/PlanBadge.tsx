@@ -6,7 +6,7 @@ const STYLES: Record<PlanId, { label: string; className: string }> = {
   elite: { label: "Elite", className: "border-info/40 bg-info/10 text-info" },
 };
 
-export function PlanBadge({ plan, className = "" }: { plan: PlanId; className?: string }) {
+export function PlanBadge({ plan, trial = false, className = "" }: { plan: PlanId; trial?: boolean; className?: string }) {
   const style = STYLES[plan];
-  return <span className={`chip ${style.className} ${className}`}>{style.label}</span>;
+  return <span className={`chip ${style.className} ${className}`}>{trial ? "Pro trial" : style.label}</span>;
 }

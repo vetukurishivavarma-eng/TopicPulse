@@ -73,11 +73,19 @@ const FEATURES = [
   },
 ];
 
-function planCta(plan: PlanId, loggedIn: boolean, effectivePlan: PlanId | null): { href: string; label: string } {
+function planCta(
+  plan: PlanId,
+  loggedIn: boolean,
+  effectivePlan: PlanId | null,
+  trialing = false,
+): { href: string; label: string } {
   if (loggedIn) {
-    if (effectivePlan === plan) return { href: "/dashboard", label: "Current plan" };
+    if (!trialing && effectivePlan === plan) return { href: "/dashboard", label: "Current plan" };
     if (plan === "free") return { href: "/dashboard", label: "Go to dashboard" };
-    return { href: `/settings?plan=${plan}&checkout=1`, label: `Get ${PLANS[plan].name}` };
+    return {
+      href: `/settings?plan=${plan}&checkout=1`,
+      label: trialing ? `Upgrade to ${PLANS[plan].name}` : `Get ${PLANS[plan].name}`,
+    };
   }
   if (plan === "free") return { href: "/signup", label: "Start free" };
   return { href: `/signup?plan=${plan}`, label: `Start 30-day ${PLANS[plan].name}` };
@@ -281,7 +289,7 @@ export default async function LandingPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {(Object.keys(PLANS) as PlanId[]).map((planId) => {
             const plan = PLANS[planId];
-            const cta = planCta(planId, Boolean(user), user?.effectivePlan ?? null);
+            const cta = planCta(planId, Boolean(user), user?.effectivePlan ?? null, Boolean(user?.trialing));
             const highlighted = planId === "pro";
             return (
               <div

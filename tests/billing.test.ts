@@ -48,7 +48,7 @@ async function publicUser(userId: string) {
     plan: row.plan as "free",
     planStatus: row.plan_status as string,
     planRenewsAt: row.plan_renews_at ? new Date(row.plan_renews_at as number) : null,
-    trialEndsAt: null,
+    trialEndsAt: row.trial_ends_at ? new Date(row.trial_ends_at as number) : null,
     notifyPush: Boolean(row.notify_push),
     notifyEmail: Boolean(row.notify_email),
     notifyInapp: Boolean(row.notify_inapp),
@@ -201,6 +201,35 @@ describe("billing lifecycle (in-memory database, demo provider)", () => {
 
     const duplicate = await billing.handleRazorpayWebhook(body, signature);
     expect(duplicate).toEqual({ received: true, duplicate: true, handled: "duplicate" });
+  });
+
+  it("gives a trial account Pro access without a paid plan, refuses to cancel it and clears the trial on payment", async () => {
+    const id = "u-trial-1";
+    const now = Date.now();
+    const trialEndsAt = now + 7 * DAY;
+    db.getSqlite()
+      .prepare(
+        "INSERT INTO users (id, email, password_hash, name, plan, plan_status, trial_ends_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'free', 'active', ?, ?, ?)",
+      )
+      .run(id, "trial@example.test", "x", "Trial User", trialEndsAt, now, now);
+
+    const trialUser = await publicUser(id);
+    expect(trialUser.trialing).toBe(true);
+    expect(trialUser.effectivePlan).toBe("pro");
+    expect(trialUser.trialEndsAt).toBe(trialEndsAt);
+
+    expect(() => billing.cancelSubscription(id)).toThrowError(/active paid plan/i);
+    expect(account(id).plan_status).toBe("active");
+
+    const checkout = await billing.createCheckout(trialUser, "pro");
+    const activated = await billing.verifyAndActivate(id, { plan: "pro", orderId: checkout.orderId });
+    expect(activated.trialing).toBe(false);
+    expect(activated.trialEndsAt).toBeNull();
+    expect(activated.effectivePlan).toBe("pro");
+    expect(account(id).plan).toBe("pro");
+    expect(account(id).plan_status).toBe("active");
+    expect(account(id).plan_renews_at as number).toBeGreaterThanOrEqual(now + 30 * DAY);
+    expect(db.getSqlite().prepare("SELECT trial_ends_at FROM users WHERE id = ?").get(id)).toEqual({ trial_ends_at: null });
   });
 
   it("ignores webhooks with the wrong amount and marks failed payments", async () => {

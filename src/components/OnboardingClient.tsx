@@ -111,7 +111,7 @@ export function OnboardingClient({
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Logo href="/" />
           <div className="flex items-center gap-3 text-xs text-ink-400">
-            <PlanBadge plan={user.effectivePlan} />
+            <PlanBadge plan={user.effectivePlan} trial={user.trialing} />
             <span className="hidden sm:inline">{user.email}</span>
           </div>
         </div>

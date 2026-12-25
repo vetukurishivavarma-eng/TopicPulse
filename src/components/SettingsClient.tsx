@@ -184,7 +184,7 @@ export function SettingsClient({
     if (initialCheckoutPlan !== "pro" && initialCheckoutPlan !== "elite") return;
     autoRan.current = true;
     const plan = initialCheckoutPlan;
-    if (user.effectivePlan === plan && user.planStatus === "active") return;
+    if (!user.trialing && user.effectivePlan === plan && user.planStatus === "active") return;
     void startCheckout(plan);
   }, [initialCheckoutPlan]);
 
@@ -466,8 +466,11 @@ export function SettingsClient({
   }
 
   const impact = PLANS[user.effectivePlan];
-  const paidActive = user.effectivePlan !== "free";
+  const trialing = user.trialing;
+  const paidActive = user.effectivePlan !== "free" && !trialing;
   const canceled = paidActive && user.planStatus === "canceled";
+  const trialDaysLeft =
+    trialing && user.trialEndsAt ? Math.max(1, Math.ceil((user.trialEndsAt - Date.now()) / (24 * 3600 * 1000))) : 0;
   const priceFor = (plan: PlanId) => (PLANS[plan].priceInr === 0 ? "₹0" : `₹${PLANS[plan].priceInr}`);
 
   return (
@@ -733,21 +736,29 @@ export function SettingsClient({
 
         <div className="mt-5 rounded-2xl border border-white/10 bg-ink-950/50 p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <PlanBadge plan={user.effectivePlan} />
-            <span className="text-sm font-semibold text-ink-50">{impact.name}</span>
-            <span className="text-xs text-ink-400">{priceFor(user.effectivePlan)} / month</span>
-            {canceled ? (
+            <PlanBadge plan={user.effectivePlan} trial={trialing} />
+            <span className="text-sm font-semibold text-ink-50">{trialing ? "Pro trial" : impact.name}</span>
+            <span className="text-xs text-ink-400">
+              {trialing ? `Free for ${trialDaysLeft} more day${trialDaysLeft === 1 ? "" : "s"}` : `${priceFor(user.effectivePlan)} / month`}
+            </span>
+            {trialing ? (
+              <span className="chip border-gold-400/30 bg-gold-400/10 text-gold-300">
+                Trial · {trialDaysLeft}d left
+              </span>
+            ) : canceled ? (
               <span className="chip border-down/30 bg-down/10 text-down">Cancelled</span>
             ) : paidActive ? (
               <span className="chip border-up/30 bg-up/10 text-up">Active</span>
             ) : null}
           </div>
           <p className="mt-2 text-xs text-ink-300">
-            {paidActive && !canceled && user.planRenewsAt
-              ? `Active until ${formatDate(user.planRenewsAt, timezone)}. Renew manually any time; renewing before expiry extends from the current end date.`
-              : canceled && user.planRenewsAt
-                ? `Cancelled — you keep ${impact.name} features until ${formatDate(user.planRenewsAt, timezone)}. Renew to stay on ${impact.name}.`
-                : "You are on the free Starter plan. In-app alerts arrive 15 minutes after publication."}
+            {trialing && user.trialEndsAt
+              ? `Your Pro trial ends on ${formatDate(user.trialEndsAt, timezone)}. Real-time alerts, push, email, holdings and keywords are unlocked. Add a paid plan to keep them after the trial.`
+              : paidActive && !canceled && user.planRenewsAt
+                ? `Active until ${formatDate(user.planRenewsAt, timezone)}. Renew manually any time; renewing before expiry extends from the current end date.`
+                : canceled && user.planRenewsAt
+                  ? `Cancelled — you keep ${impact.name} features until ${formatDate(user.planRenewsAt, timezone)}. Renew to stay on ${impact.name}.`
+                  : "You are on the free Starter plan. In-app alerts arrive 15 minutes after publication."}
           </p>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
             <div className="rounded-lg bg-white/[0.04] px-2 py-2">
@@ -768,7 +779,7 @@ export function SettingsClient({
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {(["pro", "elite"] as const).map((planId) => {
             const plan = PLANS[planId];
-            const isCurrent = user.effectivePlan === planId;
+            const isCurrent = !trialing && user.effectivePlan === planId;
             const isCanceledCurrent = isCurrent && canceled;
             const working = busy === `checkout-${planId}`;
             return (
@@ -809,9 +820,11 @@ export function SettingsClient({
                       ? "Opening checkout…"
                       : isCanceledCurrent
                         ? `Renew ${plan.name} — ₹${plan.priceInr}/mo`
-                        : user.effectivePlan === "pro" && planId === "elite"
-                          ? "Switch to Elite"
-                          : `Get ${plan.name} — ₹${plan.priceInr}/mo`}
+                        : trialing
+                          ? `Upgrade to ${plan.name} — ₹${plan.priceInr}/mo`
+                          : user.effectivePlan === "pro" && planId === "elite"
+                            ? "Switch to Elite"
+                            : `Get ${plan.name} — ₹${plan.priceInr}/mo`}
                   </button>
                 )}
               </div>

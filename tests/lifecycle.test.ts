@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
-import { alertEmail, receiptEmail, renewalReminderEmail, welcomeEmail } from "@/lib/notify/templates";
+import { alertEmail, receiptEmail, renewalReminderEmail, trialEndingEmail, welcomeEmail } from "@/lib/notify/templates";
 
 const DAY = 24 * 3600 * 1000;
 
@@ -20,12 +20,13 @@ function insertUser(input: {
   plan?: string;
   planStatus?: string;
   planRenewsAt?: number | null;
+  trialEndsAt?: number | null;
   notifyEmail?: boolean;
 }): void {
   const now = Date.now();
   sqlite()
     .prepare(
-      "INSERT INTO users (id, email, password_hash, name, plan, plan_status, plan_renews_at, notify_email, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO users (id, email, password_hash, name, plan, plan_status, plan_renews_at, trial_ends_at, notify_email, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       input.id,
@@ -35,6 +36,7 @@ function insertUser(input: {
       input.plan ?? "free",
       input.planStatus ?? "active",
       input.planRenewsAt ?? null,
+      input.trialEndsAt ?? null,
       input.notifyEmail === false ? 0 : 1,
       now,
       now,
@@ -133,6 +135,31 @@ describe("email templates", () => {
     expect(welcome.subject).toContain("Welcome to TopicPulse");
     expect(welcome.html).toContain("https://topicpulse.app/onboarding");
     expect(welcome.html).toContain("https://topicpulse.app/dashboard");
+
+    const trialWelcome = welcomeEmail({
+      name: "Meera",
+      setupUrl: "https://topicpulse.app/onboarding",
+      dashboardUrl: "https://topicpulse.app/dashboard",
+      trialDays: 7,
+      upgradeUrl: "https://topicpulse.app/pricing",
+    });
+    expect(trialWelcome.subject).toContain("7-day Pro trial");
+    expect(trialWelcome.html).toContain("7-day Pro trial");
+    expect(trialWelcome.html).toContain("https://topicpulse.app/pricing");
+
+    const trialEnding = trialEndingEmail({
+      name: "Meera <b>",
+      hoursLeft: 12,
+      trialEndsAt: Date.UTC(2026, 11, 28),
+      upgradeUrl: "https://topicpulse.app/settings?plan=pro&checkout=1",
+    });
+    expect(trialEnding.subject).toBe("Your TopicPulse Pro trial ends in 12 hours");
+    expect(trialEnding.html).toContain("Meera &lt;b&gt;");
+    expect(trialEnding.html).toContain("15-minute delayed alerts");
+    expect(trialEnding.html).toContain("plan=pro&amp;checkout=1");
+    expect(trialEndingEmail({ name: "M", hoursLeft: 1, trialEndsAt: Date.UTC(2026, 11, 28), upgradeUrl: "https://x.test" }).subject).toBe(
+      "Your TopicPulse Pro trial ends in 1 hour",
+    );
   });
 });
 
@@ -182,6 +209,25 @@ describe("unsubscribe tokens", () => {
     const second = await lifecycle.sendRenewalReminders(now + 60_000);
     expect(second).toEqual({ sent: 0, skipped: 1 });
     expect(count("email_reminders", "user_id = ?", "remind-due")).toBe(1);
+  });
+
+  it("sends a trial-ending reminder once for active trials entering their last 24 hours", async () => {
+    const now = Date.UTC(2027, 0, 10, 12, 0, 0);
+    insertUser({ id: "trial-due", plan: "free", trialEndsAt: now + 12 * 3600 * 1000, notifyEmail: false });
+    insertUser({ id: "trial-later", plan: "free", trialEndsAt: now + 3 * DAY });
+    insertUser({ id: "trial-ended", plan: "free", trialEndsAt: now - 1000 });
+    insertUser({ id: "trial-paid", plan: "pro", planRenewsAt: now + 20 * DAY, trialEndsAt: now + 12 * 3600 * 1000 });
+
+    const first = await lifecycle.sendTrialEndingReminders(now);
+    expect(first).toEqual({ sent: 1, skipped: 0 });
+    expect(count("email_reminders", "user_id = ? AND kind = 'trial_ending'", "trial-due")).toBe(1);
+    expect(count("email_reminders", "user_id = ?", "trial-later")).toBe(0);
+    expect(count("email_reminders", "user_id = ?", "trial-ended")).toBe(0);
+    expect(count("email_reminders", "user_id = ?", "trial-paid")).toBe(0);
+
+    const second = await lifecycle.sendTrialEndingReminders(now + 60_000);
+    expect(second).toEqual({ sent: 0, skipped: 1 });
+    expect(count("email_reminders", "user_id = ? AND kind = 'trial_ending'", "trial-due")).toBe(1);
   });
 
   it("sends welcome and receipt emails only for existing accounts", async () => {

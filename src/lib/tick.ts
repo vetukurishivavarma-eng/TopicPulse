@@ -4,7 +4,7 @@ import { getKv, setKv } from "./db";
 import { env } from "./env";
 import { refreshQuotes } from "./market/quotes";
 import { fetchAllFeeds } from "./news/feeds";
-import { sendRenewalReminders } from "./notify/lifecycle";
+import { sendRenewalReminders, sendTrialEndingReminders } from "./notify/lifecycle";
 
 export interface TickSummary {
   startedAt: number;
@@ -24,6 +24,7 @@ export interface TickSummary {
   };
   notifications: { push: number; email: number; marked: number };
   reminders?: { sent: number; skipped: number };
+  trialReminders?: { sent: number; skipped: number };
   maintenance?: CleanupResult;
   errors: string[];
 }
@@ -101,6 +102,12 @@ export async function runTick(opts: { force?: boolean; quotes?: boolean; feeds?:
       summary.reminders = await sendRenewalReminders();
     } catch (error) {
       summary.errors.push(`reminders: ${(error as Error).message}`);
+    }
+
+    try {
+      summary.trialReminders = await sendTrialEndingReminders();
+    } catch (error) {
+      summary.errors.push(`trial reminders: ${(error as Error).message}`);
     }
 
     if (isDue("cleanup_at", 300, force)) {

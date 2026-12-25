@@ -17,7 +17,8 @@ TopicPulse is a subscription news-intelligence app for Indian markets. It contin
 - **Holdings tracker (Pro/Elite)** — enter quantity + average price; live P&L view and the latest direct/indirect signal per stock with a link to the underlying brief.
 - **Keyword alerts (Pro/Elite)** — track themes like `fed`, `opec`, `q3 results`.
 - **Delivery channels** — in-app feed for everyone; browser push (web-push/VAPID) and email (Resend) for paid plans; Free is delayed 15 minutes.
-- **Lifecycle emails** — branded HTML alert emails with one-click unsubscribe (`List-Unsubscribe` + signed token, no login needed), welcome email on signup, payment receipts, and automatic renewal reminders 3 days before a paid period ends (deduplicated per period; no auto-charge).
+- **Free Pro trial** — every new signup gets 7 days of Pro (`TRIAL_DAYS`, set `0` to disable) with no card required: real-time alerts, push, email, holdings and keywords. Trial banner and billing UI show days left; when it ends the account simply drops to Starter with data kept. Buying any paid plan clears the trial.
+- **Lifecycle emails** — branded HTML alert emails with one-click unsubscribe (`List-Unsubscribe` + signed token, no login needed), welcome email on signup (mentions the trial), payment receipts, automatic renewal reminders 3 days before a paid period ends, and a trial-ending reminder in the last 24 hours (all deduplicated in `email_reminders`; no auto-charge).
 - **Automatic housekeeping** — the tick prunes expired sessions/password resets, expires lapsed paid plans, and applies retention (news/alerts 60 days, audit logs 180 days, stale reminders 1 year).
 - **Plans & billing** — Starter (free), Pro ₹299/month, Elite ₹799/month. Razorpay checkout with signature verification + webhook reconciliation + idempotency; a built-in demo checkout for local evaluation.
 - **Accounts & recovery** — email/password signup, sign-in, password change, and a self-serve **forgot password** flow (single-use hashed token, 30-minute expiry, emails a branded link; all sessions are revoked on reset).
@@ -133,10 +134,11 @@ Dockerfile, docker-compose.yml
 | Email | Trigger | Notes |
 | --- | --- | --- |
 | Password reset | `POST /api/auth/forgot` | Single-use token, 30-min TTL, branded HTML; in dev without Resend the link is returned as `devResetUrl` |
-| Welcome | Signup | Links to onboarding + dashboard |
+| Welcome | Signup | Links to onboarding + dashboard; mentions the Pro trial when active |
 | Alert | Worker dispatch for Pro/Elite with `notifyEmail` | Branded HTML with direction/impact, "what to consider", `List-Unsubscribe` + `List-Unsubscribe-Post` (RFC 8058 one-click) |
 | Payment receipt | After successful verify or `payment.captured` webhook | Plan, amount, period end, order & payment IDs |
 | Renewal reminder | Tick, when an active paid plan expires within 3 days | Deduplicated per user/plan/period in `email_reminders`; links straight to checkout |
+| Trial ending | Tick, when a Pro trial ends within 24 hours | Deduplicated per user/trial end in `email_reminders`; explains what changes and links to upgrade |
 
 One-click unsubscribe uses an HMAC token derived from `CRON_SECRET` (no session required): `GET` shows a confirmation page (so mail scanners can't accidentally unsubscribe anyone) and `POST` — including mail clients' one-click `POST` — turns `notifyEmail` off. Rotating `CRON_SECRET` invalidates old unsubscribe links.
 
@@ -225,9 +227,9 @@ This repository ships the **product** that can earn subscription revenue: real-t
 npm run check     # tsc + vitest
 ```
 
-45 unit/integration tests across 7 files: impact engine, plans, password hashing, rate limiting, password-reset flow, billing lifecycle (demo checkout, idempotent verify, same-plan renewal extension, cancellation + renewal, plan switch, webhook signature/dedupe/amount checks/failure marking — on in-memory SQLite) and lifecycle (email templates, unsubscribe tokens, renewal-reminder dedupe, welcome/receipt emails, cleanup/retention).
+49 unit/integration tests across 7 files: impact engine, plans (including trial precedence/expiry), password hashing, rate limiting, password-reset flow, billing lifecycle (demo checkout, idempotent verify, same-plan renewal extension, cancellation + renewal, plan switch, trial clearing on payment, webhook signature/dedupe/amount checks/failure marking — on in-memory SQLite) and lifecycle (email templates incl. trial-ending, unsubscribe tokens, renewal/trial-reminder dedupe, welcome/receipt emails, cleanup/retention).
 
-A 63-check end-to-end smoke test is run against the production build covering auth, feed, plan limits, forgot/reset password, one-click email unsubscribe, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
+A 65-check end-to-end smoke test is run against the production build covering auth, feed, plan limits, Pro trial banner + expiry fallback, forgot/reset password, one-click email unsubscribe, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
 
 CI runs `npm run check` and `npm run build` on Node 22 for every push/PR to `main` via `.github/workflows/ci.yml`.
 

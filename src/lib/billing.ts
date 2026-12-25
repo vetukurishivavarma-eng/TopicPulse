@@ -129,6 +129,7 @@ function finalizePayment(paymentId: string, userId: string, providerPaymentId: s
         plan: payment.plan as PlanId,
         planStatus: "active",
         planRenewsAt: periodEnd,
+        trialEndsAt: null,
         updatedAt: new Date(now),
       })
       .where(eq(users.id, userId))
@@ -228,8 +229,9 @@ export function cancelSubscription(userId: string): PublicUser {
     plan: row.plan,
     planStatus: row.planStatus,
     planRenewsAt: row.planRenewsAt ? row.planRenewsAt.getTime() : null,
+    trialEndsAt: row.trialEndsAt ? row.trialEndsAt.getTime() : null,
   });
-  if (effective === "free") {
+  if (effective === "free" || row.plan === "free") {
     throw new ApiError(400, "NO_ACTIVE_PLAN", "You do not have an active paid plan to cancel.");
   }
   db.update(users)

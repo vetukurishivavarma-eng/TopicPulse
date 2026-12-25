@@ -50,7 +50,12 @@ export function SignupForm({ plan }: { plan?: PlanId }) {
           You picked <span className="font-semibold text-gold-300">{PLANS[targetPlan].name}</span> — ₹{PLANS[targetPlan].priceInr}/month.
           Create your account, pick topics, then activate the plan. You will not be charged until you confirm checkout.
         </div>
-      ) : null}
+      ) : (
+        <div className="rounded-xl border border-gold-400/25 bg-gold-400/[0.06] px-3.5 py-2.5 text-xs text-ink-300">
+          Every new account starts with a <span className="font-semibold text-gold-300">free Pro trial</span> — no card required.
+          When it ends you stay on Starter unless you upgrade.
+        </div>
+      )}
 
       <div>
         <label htmlFor="name" className="label">Full name</label>

@@ -45,11 +45,12 @@ export interface ProcessResult {
 
 const SKIP: ProcessResult = { inserted: false, duplicate: false, newsId: null, alerts: 0, userAlerts: 0 };
 
-function planOfUser(user: { plan: string; planStatus: string; planRenewsAt: Date | null }) {
+function planOfUser(user: { plan: string; planStatus: string; planRenewsAt: Date | null; trialEndsAt: Date | null }) {
   return effectivePlan({
     plan: user.plan,
     planStatus: user.planStatus,
     planRenewsAt: user.planRenewsAt ? user.planRenewsAt.getTime() : null,
+    trialEndsAt: user.trialEndsAt ? user.trialEndsAt.getTime() : null,
   });
 }
 

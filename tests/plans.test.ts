@@ -31,8 +31,22 @@ describe("effectivePlan", () => {
     expect(effectivePlan({ plan: "pro", planStatus: "expired", planRenewsAt: NOW + 1000 }, NOW)).toBe("free");
   });
 
+  it("grants Pro during an active trial on the free plan", () => {
+    expect(effectivePlan({ plan: "free", planStatus: "active", planRenewsAt: null, trialEndsAt: NOW + 1 }, NOW)).toBe("pro");
+    expect(effectivePlan({ plan: "free", planStatus: "active", planRenewsAt: null, trialEndsAt: NOW }, NOW)).toBe("free");
+    expect(effectivePlan({ plan: "free", planStatus: "active", planRenewsAt: null, trialEndsAt: NOW - 1 }, NOW)).toBe("free");
+    expect(effectivePlan({ plan: "free", planStatus: "active", planRenewsAt: null, trialEndsAt: null }, NOW)).toBe("free");
+  });
+
+  it("prefers a live paid plan over the trial, and falls back to the trial when the paid period ends", () => {
+    expect(effectivePlan({ plan: "elite", planStatus: "active", planRenewsAt: NOW + 1000, trialEndsAt: NOW + 5000 }, NOW)).toBe("elite");
+    expect(effectivePlan({ plan: "pro", planStatus: "active", planRenewsAt: NOW - 1, trialEndsAt: NOW + 5000 }, NOW)).toBe("pro");
+    expect(effectivePlan({ plan: "pro", planStatus: "expired", planRenewsAt: null, trialEndsAt: NOW + 5000 }, NOW)).toBe("pro");
+  });
+
   it("isPlanActive mirrors effectivePlan", () => {
     expect(isPlanActive({ plan: "elite", planStatus: "active", planRenewsAt: NOW + 1 }, NOW)).toBe(true);
+    expect(isPlanActive({ plan: "free", planStatus: "active", planRenewsAt: null, trialEndsAt: NOW + 1 }, NOW)).toBe(true);
     expect(isPlanActive({ plan: "free", planStatus: "active", planRenewsAt: null }, NOW)).toBe(false);
   });
 });

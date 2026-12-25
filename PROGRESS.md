@@ -12,11 +12,12 @@ Last updated: 2026-12-25
 - PWA: manifest + icons + service worker (push, notification clicks, offline navigation fallback) registered app-wide.
 - SEO: metadata/OpenGraph/Twitter, `robots.ts` (private areas disallowed), `sitemap.ts`.
 - Email lifecycle (phase 2): branded alert emails with `List-Unsubscribe` + RFC 8058 one-click unsubscribe (HMAC token, GET confirm page + POST), welcome email on signup, payment receipts on verify/webhook, renewal reminders 3 days before expiry (deduped in `email_reminders`), shared HTML template shell.
-- Housekeeping: tick now prunes expired password resets, applies retention (news/alerts 60d, audit 180d, stale reminders 365d) alongside session/plan cleanup; tick summary includes `reminders` and extended `maintenance`.
+- Free Pro trial (phase 3): new signups get `TRIAL_DAYS` (default 7, 0 disables) of Pro via `users.trial_ends_at` with no card required — `effectivePlan` grants Pro during an active trial, alerts/push/email/holdings/keywords unlock automatically. Trial banner in the app shell, "Pro trial" badge, trial-aware billing card and upgrade CTAs (Settings, pricing, landing, signup, onboarding); paying clears the trial; cancelling a trial is refused. Welcome email mentions the trial and a trial-ending reminder is sent once in the last 24 hours (`email_reminders` kind `trial_ending`, `tick` summary `trialReminders`).
+- Housekeeping: tick now prunes expired password resets, applies retention (news/alerts 60d, audit 180d, stale reminders 365d) alongside session/plan cleanup; tick summary includes `reminders`, `trialReminders` and extended `maintenance`.
 - CI: GitHub Actions workflow `.github/workflows/ci.yml` (typecheck + tests + build on Node 22). Remote `origin` → github.com/vetukurishivavarma-eng/TopicPulse (branch `main`).
 - Deployment: `Dockerfile` + `docker-compose.yml` (web + worker sharing a SQLite volume, optional Redis profile), `.dockerignore`, README deployment guide. Docker not available in this workspace, so compose build is unverified locally.
-- Tests: `npm run check` — 45 tests across 7 files pass (impact, plans, password, rate-limit, auth-reset, billing lifecycle + webhooks, lifecycle/templates/unsubscribe/reminders/cleanup on in-memory SQLite). Production build passes.
-- Smoke test: 63 checks against `npm run start` (auth, CSP, feed, plan limits, forgot/reset password, one-click unsubscribe, demo checkout → Pro, cancel/renew extension, VAPID key, export, account delete, cron 401/200).
+- Tests: `npm run check` — 49 tests across 7 files pass (impact, plans incl. trial, password, rate-limit, auth-reset, billing lifecycle + webhooks + trial clearing, lifecycle/templates/unsubscribe/renewal+trial reminders/cleanup on in-memory SQLite). Production build passes.
+- Smoke test: 65 checks against `npm run start` (auth, CSP, feed, plan limits, Pro trial banner + expiry fallback, forgot/reset password, one-click unsubscribe, demo checkout → Pro clearing trial, cancel/renew extension, VAPID key, export, account delete, cron 401/200).
 - Docs: `README.md`, `.env.example`, `PROGRESS.md`.
 
 ## Notes / possible next steps

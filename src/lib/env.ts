@@ -8,6 +8,13 @@ function num(name: string, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function numZeroAllowed(name: string, fallback: number): number {
+  const raw = str(name);
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 function bool(name: string, fallback: boolean): boolean {
   const value = str(name).toLowerCase();
   if (!value) return fallback;
@@ -26,6 +33,7 @@ export const env = {
   cronSecret: str("CRON_SECRET"),
   redisUrl: str("REDIS_URL"),
   sessionDays: num("SESSION_DAYS", 30),
+  trialDays: Math.min(90, Math.floor(numZeroAllowed("TRIAL_DAYS", 7))),
   vapidPublicKey: str("VAPID_PUBLIC_KEY"),
   vapidPrivateKey: str("VAPID_PRIVATE_KEY"),
   vapidSubject: str("VAPID_SUBJECT", "mailto:alerts@topicpulse.app"),

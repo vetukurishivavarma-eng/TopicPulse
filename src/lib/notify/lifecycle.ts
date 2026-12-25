@@ -6,18 +6,27 @@ import { getDb, getSqlite } from "../db";
 import { users } from "../db/schema";
 import { env } from "../env";
 import { sendEmail } from "./email";
-import { receiptEmail, renewalReminderEmail, welcomeEmail } from "./templates";
+import { receiptEmail, renewalReminderEmail, trialEndingEmail, welcomeEmail } from "./templates";
 
 const DAY_MS = 24 * 3600 * 1000;
 
 export const RENEWAL_REMINDER_DAYS = 3;
+export const TRIAL_REMINDER_HOURS = 24;
 
-export async function sendWelcomeEmail(user: { id: string; email: string; name: string }): Promise<boolean> {
+export async function sendWelcomeEmail(user: {
+  id: string;
+  email: string;
+  name: string;
+  trialDays?: number;
+  upgradeUrl?: string;
+}): Promise<boolean> {
   try {
     const mail = welcomeEmail({
       name: user.name,
       setupUrl: `${env.appUrl}/onboarding`,
       dashboardUrl: `${env.appUrl}/dashboard`,
+      trialDays: user.trialDays,
+      upgradeUrl: user.upgradeUrl ?? `${env.appUrl}/pricing`,
     });
     return await sendEmail(user.email, mail.subject, mail.text, mail.html);
   } catch (error) {
@@ -108,6 +117,59 @@ export async function sendRenewalReminders(now = Date.now()): Promise<{ sent: nu
     }
     sent += 1;
     audit({ userId: user.id, action: "billing.renewal_reminder_sent", meta: { plan, periodEnd } });
+  }
+
+  return { sent, skipped };
+}
+
+export async function sendTrialEndingReminders(now = Date.now()): Promise<{ sent: number; skipped: number }> {
+  const db = getDb();
+  const sqlite = getSqlite();
+  const windowEnd = new Date(now + TRIAL_REMINDER_HOURS * 3600 * 1000);
+  const due = db
+    .select()
+    .from(users)
+    .where(
+      and(
+        eq(users.plan, "free"),
+        isNotNull(users.trialEndsAt),
+        gt(users.trialEndsAt, new Date(now)),
+        lte(users.trialEndsAt, windowEnd),
+      ),
+    )
+    .all();
+
+  let sent = 0;
+  let skipped = 0;
+
+  for (const user of due) {
+    if (!user.trialEndsAt) continue;
+    const trialEndsAt = user.trialEndsAt.getTime();
+    const kind = "trial_ending";
+    const inserted = sqlite
+      .prepare("INSERT OR IGNORE INTO email_reminders (id, user_id, kind, period_end, sent_at) VALUES (?, ?, ?, ?, ?)")
+      .run(randomId(), user.id, kind, trialEndsAt, now).changes;
+    if (inserted === 0) {
+      skipped += 1;
+      continue;
+    }
+
+    const hoursLeft = Math.max(1, Math.ceil((trialEndsAt - now) / (3600 * 1000)));
+    const mail = trialEndingEmail({
+      name: user.name,
+      hoursLeft,
+      trialEndsAt,
+      upgradeUrl: `${env.appUrl}/settings?plan=pro&checkout=1`,
+    });
+    const ok = await sendEmail(user.email, mail.subject, mail.text, mail.html);
+    if (!ok) {
+      sqlite
+        .prepare("DELETE FROM email_reminders WHERE user_id = ? AND kind = ? AND period_end = ?")
+        .run(user.id, kind, trialEndsAt);
+      continue;
+    }
+    sent += 1;
+    audit({ userId: user.id, action: "billing.trial_ending_reminder_sent", meta: { trialEndsAt, hoursLeft } });
   }
 
   return { sent, skipped };

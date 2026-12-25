@@ -322,12 +322,22 @@ export function renewalReminderEmail(input: {
   };
 }
 
-export function welcomeEmail(input: { name: string; setupUrl: string; dashboardUrl: string }): EmailContent {
-  const subject = "Welcome to TopicPulse — set up your first alert";
+export function welcomeEmail(input: {
+  name: string;
+  setupUrl: string;
+  dashboardUrl: string;
+  trialDays?: number;
+  upgradeUrl?: string;
+}): EmailContent {
+  const trialDays = input.trialDays ?? 0;
+  const trialNote = trialDays > 0 ? `Your ${trialDays}-day Pro trial is active` : "Your account is ready";
+  const subject = trialDays > 0 ? `Welcome to TopicPulse — your ${trialDays}-day Pro trial is active` : "Welcome to TopicPulse — set up your first alert";
   const text = [
     `Hi ${input.name},`,
     "",
-    "Welcome to TopicPulse. Here is how to get value in under two minutes:",
+    `Welcome to TopicPulse. ${trialNote} — real-time alerts, browser push, email alerts, holdings insights and keyword tracking are unlocked until the trial ends. No card was needed to start.`,
+    "",
+    "Here is how to get value in under two minutes:",
     "",
     "1. Pick the topics you care about (gold, crude, Nifty, TCS, RBI policy and more).",
     "2. Add holdings to see how each story flows into your portfolio.",
@@ -335,6 +345,7 @@ export function welcomeEmail(input: { name: string; setupUrl: string; dashboardU
     "",
     `Finish setup: ${input.setupUrl}`,
     `Open your dashboard: ${input.dashboardUrl}`,
+    ...(trialDays > 0 ? ["", `Keep Pro after the trial (₹299/month): ${input.upgradeUrl ?? input.dashboardUrl}`] : []),
     "",
     "TopicPulse is an information tool, not investment advice. Markets involve risk.",
     "",
@@ -343,7 +354,7 @@ export function welcomeEmail(input: { name: string; setupUrl: string; dashboardU
 
   const innerHtml = `
     ${p(`Hi ${esc(input.name)},`)}
-    ${p("Welcome to <strong>TopicPulse</strong>. Here is how to get your first useful alert in under two minutes:")}
+    ${trialDays > 0 ? p(`Welcome to <strong>TopicPulse</strong>. Your <strong>${trialDays}-day Pro trial</strong> is active — real-time alerts, browser push, email alerts, holdings insights and keyword tracking are unlocked. No card was needed to start.`) : p("Welcome to <strong>TopicPulse</strong>. Here is how to get your first useful alert in under two minutes:")}
     <ol style="margin:0 0 6px 0;padding-left:20px;font-size:14px;line-height:1.7;color:#374151;">
       <li>Pick the topics you care about — gold, crude, Nifty, TCS, RBI policy and more.</li>
       <li>Add holdings to see how each story flows into your portfolio.</li>
@@ -354,11 +365,57 @@ export function welcomeEmail(input: { name: string; setupUrl: string; dashboardU
     subject,
     text,
     html: shell({
-      heading: "Welcome to TopicPulse",
+      heading: trialDays > 0 ? `Welcome — your ${trialDays}-day Pro trial is active` : "Welcome to TopicPulse",
       innerHtml,
       cta: { label: "Set up my watchlist", url: input.setupUrl },
-      extraHtml: `Prefer to explore first? <a href="${esc(input.dashboardUrl)}" style="color:#2563eb;">Open your dashboard</a>.`,
+      extraHtml:
+        trialDays > 0
+          ? `Prefer to explore first? <a href="${esc(input.dashboardUrl)}" style="color:#2563eb;">Open your dashboard</a>. Keep Pro after the trial: <a href="${esc(input.upgradeUrl ?? input.dashboardUrl)}" style="color:#2563eb;">see pricing</a>.`
+          : `Prefer to explore first? <a href="${esc(input.dashboardUrl)}" style="color:#2563eb;">Open your dashboard</a>.`,
       footnoteHtml: "You are receiving this email because you created a TopicPulse account. TopicPulse is an information tool, not investment advice.",
+    }),
+  };
+}
+
+export function trialEndingEmail(input: {
+  name: string;
+  hoursLeft: number;
+  trialEndsAt: number;
+  upgradeUrl: string;
+}): EmailContent {
+  const until = formatDate(input.trialEndsAt);
+  const hours = Math.max(1, input.hoursLeft);
+  const unit = hours === 1 ? "hour" : "hours";
+  const subject = `Your TopicPulse Pro trial ends in ${hours} ${unit}`;
+  const text = [
+    `Hi ${input.name},`,
+    "",
+    `Your TopicPulse Pro trial ends in ${hours} ${unit} (${until}).`,
+    "",
+    "When it ends, your account moves to the free Starter plan: alerts arrive 15 minutes after publication, 3 watchlist topics, no browser push or email alerts, and holdings and keyword tracking pause. Your watchlist and data are kept.",
+    "",
+    "Keep Pro — ₹299/month for real-time alerts, browser push, email alerts, holdings insights and keyword tracking:",
+    input.upgradeUrl,
+    "",
+    "— TopicPulse",
+  ].join("\n");
+
+  const innerHtml = `
+    ${p(`Hi ${esc(input.name)},`)}
+    ${p(`Your <strong>TopicPulse Pro trial</strong> ends in <strong>${hours} ${unit}</strong> (${esc(until)}).`)}
+    <div style="margin:14px 0 0 0;padding:14px 16px;border-radius:12px;background-color:#fffbeb;border:1px solid #fde68a;">
+      <p style="margin:0;font-size:13px;line-height:1.6;color:#92400e;">When the trial ends, your account moves to the free Starter plan — 15-minute delayed alerts, 3 topics, no push or email, holdings and keywords paused. Your watchlist and data are kept.</p>
+    </div>
+    ${p("Keep real-time alerts, browser push, email alerts, holdings insights and keyword tracking for <strong>₹299/month</strong>.")}`;
+
+  return {
+    subject,
+    text,
+    html: shell({
+      heading: `Your Pro trial ends in ${hours} ${unit}`,
+      innerHtml,
+      cta: { label: "Keep Pro — ₹299/month", url: input.upgradeUrl },
+      footnoteHtml: "You are receiving this service email because your TopicPulse Pro trial is ending.",
     }),
   };
 }

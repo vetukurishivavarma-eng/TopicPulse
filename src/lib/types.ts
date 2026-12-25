@@ -37,6 +37,8 @@ export interface PublicUser {
   effectivePlan: PlanId;
   planStatus: string;
   planRenewsAt: number | null;
+  trialEndsAt: number | null;
+  trialing: boolean;
   notifyPush: boolean;
   notifyEmail: boolean;
   notifyInapp: boolean;

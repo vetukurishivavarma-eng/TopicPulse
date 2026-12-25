@@ -4,6 +4,7 @@ import { ArrowLeft, Check, Minus } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { getSessionUser } from "@/lib/auth/session";
 import { PLANS } from "@/lib/catalog";
+import { env } from "@/lib/env";
 import type { PlanId } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Pricing" };
@@ -27,6 +28,13 @@ const FAQ = [
   {
     q: "Is there really a free plan?",
     a: "Yes. Starter is free forever and includes 3 watchlist topics with in-app alerts delayed by 15 minutes. No card required.",
+  },
+  {
+    q: "Is there a free trial?",
+    a:
+      env.trialDays > 0
+        ? `Yes. Every new account starts with a ${env.trialDays}-day Pro trial — real-time alerts, browser push, email alerts, holdings insights, up to 30 topics and 2 keywords. No card is needed to start, and when the trial ends you simply return to Starter unless you upgrade.`
+        : "We do not run a separate trial — Starter is free forever, and Pro or Elite can be purchased for 30 days whenever you are ready.",
   },
   {
     q: "How does billing work?",
@@ -53,6 +61,10 @@ export default async function PricingPage() {
     if (!user) {
       if (plan === "free") return { href: "/signup", label: "Start free", primary: false };
       return { href: `/signup?plan=${plan}`, label: `Get ${PLANS[plan].name}`, primary: plan === "pro" };
+    }
+    if (user.trialing) {
+      if (plan === "free") return { href: "/dashboard", label: "Go to dashboard", primary: false };
+      return { href: `/settings?plan=${plan}&checkout=1`, label: `Upgrade to ${PLANS[plan].name}`, primary: plan === "pro" };
     }
     if (user.effectivePlan === plan) return { href: "/dashboard", label: "Current plan", primary: false };
     if (plan === "free") return { href: "/dashboard", label: "Go to dashboard", primary: false };
@@ -81,6 +93,15 @@ export default async function PricingPage() {
             Every plan includes the same rules-based impact engine. Paid plans remove the delay and add push, email, holdings
             tracking and keyword alerts.
           </p>
+          {user?.trialing && user.trialEndsAt ? (
+            <p className="mx-auto mt-4 max-w-xl rounded-xl border border-gold-400/30 bg-gold-400/[0.08] px-4 py-2.5 text-xs text-gold-200">
+              You are on a Pro trial — pick any paid plan below to keep real-time features after it ends.
+            </p>
+          ) : env.trialDays > 0 ? (
+            <p className="mx-auto mt-4 max-w-xl text-xs text-ink-400">
+              Every new account starts with a {env.trialDays}-day Pro trial. No card required.
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-12 grid gap-5 md:grid-cols-3">

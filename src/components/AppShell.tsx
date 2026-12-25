@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { Bell, Briefcase, LayoutDashboard, LogOut, Settings, Star } from "lucide-react";
+import { Bell, Briefcase, LayoutDashboard, LogOut, Settings, Sparkles, Star } from "lucide-react";
 import { api } from "@/lib/client";
 import { cn, initials } from "@/lib/format";
 import type { PublicUser } from "@/lib/types";
@@ -34,6 +34,8 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
   }
 
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const trialDaysLeft =
+    user.trialing && user.trialEndsAt ? Math.max(1, Math.ceil((user.trialEndsAt - Date.now()) / (24 * 3600 * 1000))) : 0;
 
   return (
     <div className="min-h-dvh">
@@ -74,7 +76,7 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
             </div>
           </div>
           <div className="mt-3 flex items-center justify-between">
-            <PlanBadge plan={user.effectivePlan} />
+            <PlanBadge plan={user.effectivePlan} trial={user.trialing} />
             <button
               type="button"
               onClick={logout}
@@ -91,7 +93,7 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-ink-950/85 px-4 py-3 backdrop-blur lg:hidden">
         <Logo href="/dashboard" size="sm" />
         <div className="flex items-center gap-3">
-          <PlanBadge plan={user.effectivePlan} />
+          <PlanBadge plan={user.effectivePlan} trial={user.trialing} />
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-gold-400/15 text-[11px] font-bold text-gold-300">
             {initials(user.name)}
           </span>
@@ -99,6 +101,20 @@ export function AppShell({ user, children }: { user: PublicUser; children: React
       </header>
 
       <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-24 sm:px-6 lg:pt-8 lg:pb-12 lg:pl-72 lg:pr-8 xl:pl-80">
+        {trialDaysLeft > 0 ? (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-400/30 bg-gold-400/[0.08] px-4 py-3">
+            <div className="flex items-center gap-2 text-sm text-ink-100">
+              <Sparkles className="h-4 w-4 shrink-0 text-gold-300" aria-hidden="true" />
+              <span>
+                <strong className="font-semibold text-gold-300">Pro trial</strong> · {trialDaysLeft} day
+                {trialDaysLeft === 1 ? "" : "s"} left — real-time alerts, push, email, holdings &amp; keywords are unlocked.
+              </span>
+            </div>
+            <Link href="/pricing" className="btn-primary btn-sm shrink-0">
+              Upgrade
+            </Link>
+          </div>
+        ) : null}
         {children}
       </main>
 

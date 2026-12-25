@@ -14,15 +14,21 @@ const SECURE_COOKIES = env.isProd && env.appUrl.startsWith("https://");
 
 export function mapUser(row: UserRow, now = Date.now()): PublicUser {
   const planRenewsAt = row.planRenewsAt ? row.planRenewsAt.getTime() : null;
+  const trialEndsAt = row.trialEndsAt ? row.trialEndsAt.getTime() : null;
+  const effective = effectivePlan({ plan: row.plan, planStatus: row.planStatus, planRenewsAt, trialEndsAt }, now);
+  const paidActive = row.plan !== "free" && effective === row.plan;
+  const trialing = !paidActive && effective !== "free" && trialEndsAt !== null && trialEndsAt > now;
   return {
     id: row.id,
     email: row.email,
     name: row.name,
     timezone: row.timezone,
     plan: row.plan,
-    effectivePlan: effectivePlan({ plan: row.plan, planStatus: row.planStatus, planRenewsAt }, now),
+    effectivePlan: effective,
     planStatus: row.planStatus,
     planRenewsAt,
+    trialEndsAt,
+    trialing,
     notifyPush: row.notifyPush,
     notifyEmail: row.notifyEmail,
     notifyInapp: row.notifyInapp,
