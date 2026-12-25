@@ -1,10 +1,35 @@
-/* TopicPulse service worker: web push + notification clicks. */
-self.addEventListener("install", () => {
-  self.skipWaiting();
+/* TopicPulse service worker: web push, notification clicks and offline fallback. */
+const CACHE = "topicpulse-static-v1";
+const OFFLINE_URL = "/offline.html";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll([OFFLINE_URL, "/icon.svg"]))
+      .catch(() => {})
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || request.mode !== "navigate") return;
+  event.respondWith(
+    fetch(request).catch(async () => {
+      const cached = await caches.match(OFFLINE_URL);
+      return cached || new Response("You are offline.", { status: 503, headers: { "Content-Type": "text/plain" } });
+    }),
+  );
 });
 
 self.addEventListener("push", (event) => {

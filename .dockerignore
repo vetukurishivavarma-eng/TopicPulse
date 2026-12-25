@@ -1,0 +1,14 @@
+node_modules
+.next
+data
+.git
+.gitignore
+.env
+.env.local
+.env.*.local
+*.log
+tests
+PROGRESS.md
+Dockerfile
+docker-compose.yml
+.dockerignore

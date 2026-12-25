@@ -18,6 +18,9 @@ TopicPulse is a subscription news-intelligence app for Indian markets. It contin
 - **Keyword alerts (Pro/Elite)** — track themes like `fed`, `opec`, `q3 results`.
 - **Delivery channels** — in-app feed for everyone; browser push (web-push/VAPID) and email (Resend) for paid plans; Free is delayed 15 minutes.
 - **Plans & billing** — Starter (free), Pro ₹299/month, Elite ₹799/month. Razorpay checkout with signature verification + webhook reconciliation + idempotency; a built-in demo checkout for local evaluation.
+- **Accounts & recovery** — email/password signup, sign-in, password change, and a self-serve **forgot password** flow (single-use hashed token, 30-minute expiry, emails a branded link; all sessions are revoked on reset).
+- **Installable PWA** — manifest, icons, service worker with offline fallback page and web push handlers; works as an app on desktop and mobile.
+- **SEO ready** — metadata/Open Graph/Twitter tags, `robots.txt` rules that exclude private app areas, and `sitemap.xml`.
 - **Privacy & security** — scrypt password hashes, hashed session tokens in HTTP-only cookies, CSRF origin checks, rate limiting, zod validation, nonce-based CSP in production, audit log with hashed IPs, JSON data export, account deletion (DPDP/GDPR-aligned).
 
 ---
@@ -99,9 +102,11 @@ Yahoo quotes ──► market_quotes (sparklines)                      │
 src/
   app/
     page.tsx, pricing, login, signup, onboarding, privacy, terms
+    forgot-password, reset-password, robots.ts, sitemap.ts
     (app)/dashboard, watchlist, holdings, settings, alerts/[id]
-    api/… (auth, account, watchlist, holdings, keywords, alerts, market, topics,
-           push, billing, webhooks/razorpay, cron/tick, health)
+    api/… (auth [signup, login, logout, me, forgot, reset], account, watchlist,
+           holdings, keywords, alerts, market, topics, push, billing,
+           webhooks/razorpay, cron/tick, health)
   components/        UI components (server + client)
   middleware.ts      production-only nonce CSP
   lib/
@@ -110,11 +115,12 @@ src/
     billing.ts       checkout, verify, cancel, webhook
     db/              schema, DDL, bootstrap, demo seed
     alerts/          engine + queries
-    market/, news/, notify/, auth/
+    market/, news/, notify/ (email + HTML templates + push), auth/ (session, password, reset)
   worker/index.ts    background loop
 scripts/             tick.ts, seed.ts, inspect.ts, reset-demo.ts
-tests/               impact, plans, password, rate-limit
-public/              sw.js, manifest.webmanifest, icon.svg
+tests/               impact, plans, password, rate-limit, auth-reset, billing
+public/              sw.js, offline.html, manifest.webmanifest, icon.svg
+Dockerfile, docker-compose.yml
 ```
 
 ---
@@ -145,6 +151,7 @@ Limits are enforced in the API routes and in fan-out/dispatch.
 
 - Passwords: scrypt (N=16384, r=8, p=1) with per-user salt, constant-time verification, timing-equalised login failures.
 - Sessions: random 256-bit token; only SHA-256 hash stored; `tp_session` cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when `APP_URL` is https in production; 30-day expiry; logout and password change invalidate sessions.
+- Password reset: random 256-bit token, stored only as SHA-256 hash, single-use, 30-minute expiry; requesting a new link invalidates the previous one; a successful reset revokes all sessions and signs the user back in on the current device. `POST /api/auth/forgot` always returns the same generic response so account existence is not leaked, and is rate-limited per IP and per email. In local dev (no `RESEND_API_KEY`) the reset link is returned as `devResetUrl` and shown on the page; in production it is only ever emailed.
 - CSRF: mutating API requests require `x-requested-with: topicpulse` plus same Origin/Host; cookies are same-site.
 - Rate limits: login, signup, password change, account deletion, billing, push, keyword mutation, cron; in-memory or Redis.
 - Validation: zod schemas on every API input; parameterised SQL / Drizzle.
@@ -164,12 +171,30 @@ Secrets belong only in `.env.local` (gitignored) or your host's environment. Rot
 - [ ] Decide worker topology: long-running worker (needs persistent disk for SQLite) or `/api/cron/tick` + external SQLite volume; add `REDIS_URL` for multi-instance cache/rate limits
 - [ ] Razorpay live keys + webhook secret; `PAYMENTS_MODE="razorpay"`; test `payment.captured` and `payment.failed`
 - [ ] `VAPID_*` keys generated once (`npx web-push generate-vapid-keys`) and kept stable
-- [ ] `RESEND_API_KEY` + verified sender domain
+- [ ] `RESEND_API_KEY` + verified sender domain (required for password-reset emails and alert emails; without it emails are only logged)
 - [ ] Back up the SQLite file (`data/`) regularly (or migrate to a managed DB for scale)
 - [ ] `TRUST_PROXY="true"` only behind a trusted proxy
 - [ ] Health check `/api/health`
 
 ---
+
+## Deploying with Docker (recommended for a VPS)
+
+The repo ships a `Dockerfile` and `docker-compose.yml` that run the web app and the ingest worker as two services sharing a SQLite volume.
+
+```bash
+cp .env.example .env    # edit: APP_URL=https://your-domain, DEMO_MODE=false, CRON_SECRET, RESEND_API_KEY, Razorpay keys, VAPID keys
+docker compose up -d --build
+docker compose logs -f web worker
+```
+
+- `web` serves the Next.js app on port 3000; `worker` runs `src/worker/index.ts` (quotes every 60s, feeds every 180s) on the same `topicpulse-data` volume.
+- Put Caddy/Nginx (or your host's HTTPS proxy) in front for TLS, and set `TRUST_PROXY=true` plus `APP_URL=https://…` so cookies get the `Secure` flag.
+- Optional Redis for shared cache/rate limits: set `REDIS_URL="redis://redis:6379"` in `.env` and start with `docker compose --profile redis up -d` (the app falls back to in-memory automatically if Redis is unreachable).
+- No Docker? Run `npm ci && npm run build`, then keep `npm run start` and `npm run start:worker` alive with systemd or pm2 behind a TLS reverse proxy, with `DB_PATH` on a persistent disk.
+- Serverless hosts (Vercel-style): host the web app there and trigger `/api/cron/tick` from a scheduler with `CRON_SECRET`; note SQLite needs a persistent filesystem, so pair with a volume/VM or swap the DB layer.
+
+> The Docker files are provided as a production template; they were written for Node 22 / Debian slim and are not built in this offline workspace (Docker is not installed here). Run `docker compose up --build` and check `/api/health` after deploying.
 
 ## What "₹1 lakh profit" would actually require (honest note)
 
@@ -180,10 +205,12 @@ This repository ships the **product** that can earn subscription revenue: real-t
 ## Testing
 
 ```bash
-npm run check     # tsc + vitest (impact engine, plans, password hashing, rate limiting)
+npm run check     # tsc + vitest
 ```
 
-A 56-check end-to-end smoke test was run against the production build covering auth, feed, plan limits, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
+38 unit/integration tests across 6 files: impact engine, plans, password hashing, rate limiting, password-reset flow (against an in-memory SQLite DB) and billing lifecycle (demo checkout, idempotent verify, same-plan renewal extension, cancellation + renewal, plan switch, webhook signature/dedupe/amount checks/failure marking — also on in-memory SQLite).
+
+A 60-check end-to-end smoke test is run against the production build covering auth, feed, plan limits, forgot/reset password, demo checkout, cancellation/renewal extension, VAPID key, export, deletion, cron auth and CSP headers.
 
 ## Disclaimer
 

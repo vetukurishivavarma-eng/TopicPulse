@@ -1,6 +1,6 @@
 import { env } from "../env";
 
-export async function sendEmail(to: string, subject: string, text: string): Promise<boolean> {
+export async function sendEmail(to: string, subject: string, text: string, html?: string): Promise<boolean> {
   if (!env.resendApiKey) {
     console.log(`[email:dev] to=${to} subject="${subject}"`);
     return true;
@@ -12,7 +12,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
         Authorization: `Bearer ${env.resendApiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ from: env.emailFrom, to: [to], subject, text }),
+      body: JSON.stringify({ from: env.emailFrom, to: [to], subject, text, ...(html ? { html } : {}) }),
       signal: AbortSignal.timeout(9000),
     });
     if (!response.ok) {

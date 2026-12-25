@@ -66,7 +66,12 @@ export function LoginForm({ next }: { next?: string }) {
         />
       </div>
       <div>
-        <label htmlFor="password" className="label">Password</label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <label htmlFor="password" className="label mb-0">Password</label>
+          <Link href="/forgot-password" className="text-xs font-medium text-ink-400 hover:text-gold-300">
+            Forgot password?
+          </Link>
+        </div>
         <div className="relative">
           <input
             id="password"
