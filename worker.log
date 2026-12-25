@@ -1,6 +1,0 @@
-
-> topicpulse@1.0.0 dev:worker
-> tsx --env-file-if-exists=.env.local src/worker/index.ts
-
-[worker] TopicPulse worker started (interval=30000ms)
-[worker] tick#1 387ms
